@@ -36,7 +36,7 @@ services:
     environment:
       VISION_DEFAULT_ENGINE: ${VISION_DEFAULT_ENGINE:-ensemble}
       VISION_MODEL_PRETRAINED: ${VISION_MODEL_PRETRAINED:-yolov8s_pothole_pretrained.pt}
-      VISION_MODEL_LOCAL: ${VISION_MODEL_LOCAL:-best_obb_80ep.pt}
+      VISION_MODEL_LOCAL: ${VISION_MODEL_LOCAL:-best_yolo11s_v2.pt}
       VISION_API_KEY: ${VISION_API_KEY:-}
     ports:
       - "${VISION_PORT:-8000}:8000"

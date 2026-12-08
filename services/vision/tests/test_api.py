@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 def pesos(tmp_path: Path) -> Path:
     # El sustituto no lee los archivos: basta con que existan
     (tmp_path / "yolov8s_pothole_pretrained.pt").write_bytes(b"x")
-    (tmp_path / "best_obb_80ep.pt").write_bytes(b"x")
+    (tmp_path / "best_yolo11s_v2.pt").write_bytes(b"x")
     return tmp_path
 
 

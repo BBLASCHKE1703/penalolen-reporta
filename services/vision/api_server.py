@@ -34,7 +34,7 @@ from ultralytics import YOLO
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 WEIGHTS_DIR = os.environ.get("VISION_WEIGHTS_DIR", os.path.join(SCRIPT_DIR, "weights"))
 MODEL_PRETRAINED = os.environ.get("VISION_MODEL_PRETRAINED", "yolov8s_pothole_pretrained.pt")
-MODEL_LOCAL = os.environ.get("VISION_MODEL_LOCAL", "best_obb_80ep.pt")
+MODEL_LOCAL = os.environ.get("VISION_MODEL_LOCAL", "best_yolo11s_v2.pt")
 DEFAULT_ENGINE = os.environ.get("VISION_DEFAULT_ENGINE", "ensemble")
 API_KEY = os.environ.get("VISION_API_KEY", "").strip()
 CORS_ORIGINS = [o.strip() for o in os.environ.get("VISION_CORS_ORIGINS", "").split(",") if o.strip()]
