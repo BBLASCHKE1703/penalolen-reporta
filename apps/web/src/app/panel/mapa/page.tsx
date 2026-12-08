@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { Suspense } from 'react';
 import MapaReportes from '@/components/mapa/MapaReportes';
 import { CategoriaPunto } from '@/components/reportes/Etiquetas';
@@ -9,19 +9,23 @@ import { requerirUsuarioPagina } from '@/server/auth/session';
 import { listarParaMapa } from '@/server/reportes/consultas';
 import FiltrosBandeja from '../FiltrosBandeja';
 
-export const metadata = { title: 'Mapa · Peñalolén Reporta' };
+export const metadata = { title: 'Mapa · MunIA' };
 
-const CENTRO_COMUNA = { lat: -33.4855, lng: -70.5585 };
+const CENTRO_DEFAULT = { lat: -33.4489, lng: -70.6693 };
 
 /** Mapa de reportes (RF-6.2): color por categoría, relleno tenue = cerrado, borde rojo = crítico. */
 export default async function PanelMapa({ searchParams }: PageProps<'/panel/mapa'>) {
-  await requerirUsuarioPagina(['funcionario', 'admin'], '/panel/mapa');
+  const usuario = await requerirUsuarioPagina(['funcionario', 'admin'], '/panel/mapa');
   const filtros = leerFiltros(await searchParams);
 
   const [puntos, listaCategorias, listaTerritorios] = await Promise.all([
-    listarParaMapa(db, filtros),
+    listarParaMapa(db, filtros, 2000, usuario.municipalidadId),
     db.select({ id: categorias.id, nombre: categorias.nombre, color: categorias.color }).from(categorias).orderBy(asc(categorias.id)),
-    db.select({ id: territorios.id, nombre: territorios.nombre }).from(territorios).orderBy(asc(territorios.nombre)),
+    db
+      .select({ id: territorios.id, nombre: territorios.nombre })
+      .from(territorios)
+      .where(eq(territorios.municipalidadId, usuario.municipalidadId))
+      .orderBy(asc(territorios.nombre)),
   ]);
 
   return (
@@ -36,7 +40,7 @@ export default async function PanelMapa({ searchParams }: PageProps<'/panel/mapa
         <FiltrosBandeja categorias={listaCategorias} territorios={listaTerritorios} />
       </Suspense>
       <div className="h-[65vh] min-h-[420px] overflow-hidden rounded-xl border border-slate-200">
-        <MapaReportes puntos={puntos} centro={CENTRO_COMUNA} />
+        <MapaReportes puntos={puntos} centro={usuario.municipalidadCentro ?? CENTRO_DEFAULT} />
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
         {listaCategorias.map((c) => (

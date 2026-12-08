@@ -32,7 +32,7 @@ export type RespuestaCopiloto =
 
 export async function responderCopiloto(
   db: Db,
-  usuario: { unidad: Unidad | null },
+  usuario: { unidad: Unidad | null; municipalidadId?: number; municipalidadNombre?: string },
   solicitud: SolicitudCopiloto,
   f: typeof fetch = fetch,
 ): Promise<RespuestaCopiloto> {
@@ -58,11 +58,11 @@ export async function responderCopiloto(
 
   // Un solo mensaje de sistema: varias plantillas de chat (Llama 3 en LM Studio entre
   // ellas) manejan mal más de un mensaje "system".
-  const bloques: string[] = [systemPrompt()];
+  const bloques: string[] = [systemPrompt(usuario.municipalidadNombre)];
 
   let usoContexto = false;
   if (solicitud.reporteId) {
-    const detalle = await obtenerDetalle(db, solicitud.reporteId);
+    const detalle = await obtenerDetalle(db, solicitud.reporteId, usuario.municipalidadId);
     if (!detalle) return { status: 404, body: { success: false, error: 'El reporte no existe.' } };
     bloques.push(contextoReporte(detalle));
     usoContexto = true;
@@ -71,12 +71,15 @@ export async function responderCopiloto(
   const usoMetricas = Boolean(solicitud.incluirMetricas) || necesitaMetricas(ultima.content);
   if (usoMetricas) {
     const porUnidad = solicitud.ambitoMetricas === 'unidad' && usuario.unidad;
-    const filtros = porUnidad ? { unidad: usuario.unidad! } : {};
+    const filtros = {
+      ...(porUnidad ? { unidad: usuario.unidad! } : {}),
+      ...(usuario.municipalidadId ? { municipalidadId: usuario.municipalidadId } : {}),
+    };
     const [general, mes] = await Promise.all([
       calcularMetricas(db, filtros),
       calcularMetricas(db, { ...filtros, desde: inicioDeMes() }),
     ]);
-    const ambito = porUnidad ? `categorías de la unidad ${usuario.unidad}` : 'toda la comuna, todas las categorías';
+    const ambito = porUnidad ? `categorías de la unidad ${usuario.unidad}` : `toda ${usuario.municipalidadNombre ?? 'la comuna'}, todas las categorías`;
     bloques.push(bloqueMetricas(general, mes, ambito));
   }
 

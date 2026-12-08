@@ -10,7 +10,7 @@ export default async function EncargadoLayout({ children }: { children: React.Re
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-slate-50">
       <header className="sticky top-0 z-[1100] flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <Marca subtitulo={usuario.territorioNombre ?? 'Sin territorio asignado'} />
+        <Marca subtitulo={`${usuario.municipalidadComuna} · ${usuario.territorioNombre ?? 'Sin territorio'}`} />
         <div className="flex items-center gap-1">
           <Campana prefijoReporte="/encargado/reportes/" />
           <LogoutButton compacto />

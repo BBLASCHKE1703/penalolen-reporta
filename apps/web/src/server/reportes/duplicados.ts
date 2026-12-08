@@ -25,7 +25,7 @@ export interface ReporteCercano {
 
 export async function buscarDuplicados(
   db: Db,
-  q: { categoriaId: number; punto: LatLng; origen: 'gps' | 'mapa' | 'centroide'; precision?: number | null },
+  q: { categoriaId: number; punto: LatLng; origen: 'gps' | 'mapa' | 'centroide'; precision?: number | null; municipalidadId?: number },
 ): Promise<{ aplica: boolean; radioM: number; cercanos: ReporteCercano[] }> {
   const [cat] = await db
     .select({ radio: categorias.radioDuplicadoM })
@@ -56,6 +56,7 @@ export async function buscarDuplicados(
     .innerJoin(territorios, eq(territorios.id, reportes.territorioId))
     .where(
       and(
+        ...(q.municipalidadId ? [eq(reportes.municipalidadId, q.municipalidadId)] : []),
         eq(reportes.categoriaId, q.categoriaId),
         inArray(reportes.estado, [...ESTADOS_ABIERTOS]),
         sql`ST_DWithin(${reportes.ubicacion}, ${punto}, ${cat.radio})`,

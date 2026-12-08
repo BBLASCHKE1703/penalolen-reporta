@@ -1,9 +1,9 @@
 /**
- * Peñalolén Reporta — Esquema de datos (PROMPT_DESARROLLO §5)
+ * MunIA — Esquema de datos Multi-Tenant (Multi-Municipalidad)
  * PostgreSQL + PostGIS con Drizzle ORM.
  *
- * Después de cambiar este archivo: `npm run db:generate` crea la migración SQL
- * en /drizzle y `npm run db:migrate` la aplica.
+ * Cada municipalidad opera de forma aislada (territorios, usuarios, reportes y
+ * contadores de folio propios) sobre una misma infraestructura Multi-Cloud.
  */
 import { relations } from 'drizzle-orm';
 import {
@@ -14,9 +14,11 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
   type AnyPgColumn,
@@ -61,18 +63,39 @@ const actualizadoEn = () =>
     .$onUpdate(() => new Date());
 
 // ---------------------------------------------------------------------
-// Catálogos y usuarios
+// Municipalidades (Tenants), catálogos y usuarios
 // ---------------------------------------------------------------------
 
-export const territorios = pgTable('territorios', {
+export const municipalidades = pgTable('municipalidades', {
   id: serial('id').primaryKey(),
-  nombre: text('nombre').notNull().unique(),
-  // Centroide: ubicación aproximada y centro de mapas
-  centroide: geographyPoint('centroide'),
-  // Polígono opcional para detectar reportes fuera de territorio (RF-3.5)
-  poligono: geographyPolygon('poligono'),
+  slug: text('slug').notNull().unique(), // ej. 'penalolen', 'providencia', 'nunoa'
+  nombre: text('nombre').notNull().unique(), // ej. 'Municipalidad de Peñalolén'
+  comuna: text('comuna').notNull(), // ej. 'Peñalolén'
+  prefijoFolio: text('prefijo_folio').notNull().unique(), // ej. 'PEN', 'PRO', 'NUN'
+  centro: geographyPoint('centro'), // centro por defecto del mapa de la comuna
+  activa: boolean('activa').notNull().default(true),
   creadoEn: creadoEn(),
 });
+
+export const territorios = pgTable(
+  'territorios',
+  {
+    id: serial('id').primaryKey(),
+    municipalidadId: integer('municipalidad_id')
+      .notNull()
+      .references(() => municipalidades.id),
+    nombre: text('nombre').notNull(),
+    // Centroide: ubicación aproximada y centro de mapas
+    centroide: geographyPoint('centroide'),
+    // Polígono opcional para detectar reportes fuera de territorio (RF-3.5)
+    poligono: geographyPolygon('poligono'),
+    creadoEn: creadoEn(),
+  },
+  (t) => [
+    uniqueIndex('territorios_muni_nombre_uidx').on(t.municipalidadId, t.nombre),
+    index('territorios_muni_idx').on(t.municipalidadId),
+  ],
+);
 
 export const categorias = pgTable('categorias', {
   id: serial('id').primaryKey(),
@@ -89,6 +112,9 @@ export const usuarios = pgTable(
   'usuarios',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    municipalidadId: integer('municipalidad_id')
+      .notNull()
+      .references(() => municipalidades.id),
     nombre: text('nombre').notNull(),
     email: text('email').notNull().unique(),
     passwordHash: text('password_hash').notNull(),
@@ -99,7 +125,7 @@ export const usuarios = pgTable(
     debeCambiarPassword: boolean('debe_cambiar_password').notNull().default(false),
     creadoEn: creadoEn(),
   },
-  (t) => [index('usuarios_rol_idx').on(t.rol)],
+  (t) => [index('usuarios_rol_idx').on(t.rol), index('usuarios_muni_idx').on(t.municipalidadId)],
 );
 
 // ---------------------------------------------------------------------
@@ -110,7 +136,10 @@ export const reportes = pgTable(
   'reportes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    folio: text('folio').notNull().unique(), // PR-2026-00042
+    municipalidadId: integer('municipalidad_id')
+      .notNull()
+      .references(() => municipalidades.id),
+    folio: text('folio').notNull().unique(), // PEN-2026-00042, PRO-2026-00001
     categoriaId: integer('categoria_id')
       .notNull()
       .references(() => categorias.id),
@@ -136,6 +165,8 @@ export const reportes = pgTable(
     cerradoEn: timestamp('cerrado_en', { withTimezone: true, precision: 3 }),
   },
   (t) => [
+    index('reportes_muni_idx').on(t.municipalidadId),
+    index('reportes_muni_estado_idx').on(t.municipalidadId, t.estado),
     index('reportes_estado_idx').on(t.estado),
     index('reportes_categoria_estado_idx').on(t.categoriaId, t.estado),
     index('reportes_territorio_idx').on(t.territorioId),
@@ -267,21 +298,36 @@ export const configuracion = pgTable('configuracion', {
   actualizadoEn: actualizadoEn(),
 });
 
-export const folioContadores = pgTable('folio_contadores', {
-  anio: integer('anio').primaryKey(),
-  ultimo: integer('ultimo').notNull().default(0),
-});
+export const folioContadores = pgTable(
+  'folio_contadores',
+  {
+    municipalidadId: integer('municipalidad_id')
+      .notNull()
+      .references(() => municipalidades.id),
+    anio: integer('anio').notNull(),
+    ultimo: integer('ultimo').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.municipalidadId, t.anio] })],
+);
 
 // ---------------------------------------------------------------------
 // Relaciones (para consultas con `db.query.*`)
 // ---------------------------------------------------------------------
 
-export const territoriosRelations = relations(territorios, ({ many }) => ({
+export const municipalidadesRelations = relations(municipalidades, ({ many }) => ({
+  territorios: many(territorios),
+  usuarios: many(usuarios),
+  reportes: many(reportes),
+}));
+
+export const territoriosRelations = relations(territorios, ({ one, many }) => ({
+  municipalidad: one(municipalidades, { fields: [territorios.municipalidadId], references: [municipalidades.id] }),
   usuarios: many(usuarios),
   reportes: many(reportes),
 }));
 
 export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
+  municipalidad: one(municipalidades, { fields: [usuarios.municipalidadId], references: [municipalidades.id] }),
   territorio: one(territorios, { fields: [usuarios.territorioId], references: [territorios.id] }),
   reportes: many(reportes),
   notificaciones: many(notificaciones),
@@ -292,6 +338,7 @@ export const categoriasRelations = relations(categorias, ({ many }) => ({
 }));
 
 export const reportesRelations = relations(reportes, ({ one, many }) => ({
+  municipalidad: one(municipalidades, { fields: [reportes.municipalidadId], references: [municipalidades.id] }),
   categoria: one(categorias, { fields: [reportes.categoriaId], references: [categorias.id] }),
   territorio: one(territorios, { fields: [reportes.territorioId], references: [territorios.id] }),
   encargado: one(usuarios, { fields: [reportes.encargadoId], references: [usuarios.id] }),

@@ -6,7 +6,7 @@ import { jwtVerify, SignJWT } from 'jose';
 import type { Rol } from '@/db/schema';
 import { esRol } from '@/domain/permisos';
 
-export const SESSION_COOKIE = 'pr_session';
+export const SESSION_COOKIE = 'munia_session';
 export const SESSION_DURACION_S = 60 * 60 * 12; // 12 horas (una jornada)
 
 export interface SessionClaims {
@@ -29,7 +29,7 @@ export async function firmarSesion(claims: SessionClaims): Promise<string> {
     .setSubject(claims.sub)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DURACION_S}s`)
-    .setIssuer('penalolen-reporta')
+    .setIssuer('munia')
     .sign(secretKey());
 }
 
@@ -38,7 +38,7 @@ export async function verificarSesion(token: string | undefined | null): Promise
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey(), {
-      issuer: 'penalolen-reporta',
+      issuer: 'munia',
       algorithms: ['HS256'],
     });
     if (typeof payload.sub !== 'string' || !esRol(payload.rol) || typeof payload.nombre !== 'string') {

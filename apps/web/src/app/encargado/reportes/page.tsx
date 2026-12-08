@@ -7,7 +7,7 @@ import { hace } from '@/lib/fechas';
 import { requerirUsuarioPagina } from '@/server/auth/session';
 import { listarMisReportes } from '@/server/reportes/consultas';
 
-export const metadata = { title: 'Mis reportes · Peñalolén Reporta' };
+export const metadata = { title: 'Mis reportes · MunIA' };
 
 /** "Mis reportes" (RF-3.6): estado, severidad sugerida y acceso al historial. */
 export default async function MisReportes() {

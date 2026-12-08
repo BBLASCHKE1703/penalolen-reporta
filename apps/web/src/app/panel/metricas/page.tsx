@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { BarrasHorizontales, ColumnasSemanales } from '@/components/metricas/Graficos';
@@ -13,13 +13,13 @@ import { requerirUsuarioPagina } from '@/server/auth/session';
 import { calcularMetricas, FiltrosMetricasSchema, inicioDeMes } from '@/server/metricas';
 import FiltrosMetricas from './FiltrosMetricas';
 
-export const metadata = { title: 'Métricas · Peñalolén Reporta' };
+export const metadata = { title: 'Métricas · MunIA' };
 
 const horas = (h: number) => (h < 48 ? `${h.toLocaleString('es-CL', { maximumFractionDigits: 1 })} h` : `${(h / 24).toLocaleString('es-CL', { maximumFractionDigits: 1 })} días`);
 
 /** Vista de métricas (RF-9.2): totales, estados, categorías, territorios, semanas y tiempos por etapa. */
 export default async function PanelMetricas({ searchParams }: PageProps<'/panel/metricas'>) {
-  await requerirUsuarioPagina(['funcionario', 'admin'], '/panel/metricas');
+  const usuario = await requerirUsuarioPagina(['funcionario', 'admin'], '/panel/metricas');
   const p = await searchParams;
   const uno = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : undefined);
   const periodo = uno('periodo');
@@ -28,8 +28,12 @@ export default async function PanelMetricas({ searchParams }: PageProps<'/panel/
   const filtros = FiltrosMetricasSchema.safeParse({ territorio: uno('territorio'), categoria: uno('categoria'), unidad: uno('unidad') });
 
   const [m, listaTerritorios, listaCategorias] = await Promise.all([
-    calcularMetricas(db, { ...(filtros.success ? filtros.data : {}), desde }),
-    db.select({ id: territorios.id, nombre: territorios.nombre }).from(territorios).orderBy(asc(territorios.nombre)),
+    calcularMetricas(db, { ...(filtros.success ? filtros.data : {}), desde, municipalidadId: usuario.municipalidadId }),
+    db
+      .select({ id: territorios.id, nombre: territorios.nombre })
+      .from(territorios)
+      .where(eq(territorios.municipalidadId, usuario.municipalidadId))
+      .orderBy(asc(territorios.nombre)),
     db.select({ id: categorias.id, nombre: categorias.nombre }).from(categorias).orderBy(asc(categorias.id)),
   ]);
 

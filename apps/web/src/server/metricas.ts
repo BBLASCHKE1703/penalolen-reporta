@@ -14,6 +14,7 @@ export const FiltrosMetricasSchema = z.object({
   territorio: z.preprocess((v) => (v ? v : undefined), z.coerce.number().int().positive().optional()),
   categoria: z.preprocess((v) => (v ? v : undefined), z.coerce.number().int().positive().optional()),
   unidad: z.preprocess((v) => (v ? v : undefined), z.enum(['DOM', 'DIDECO']).optional()),
+  municipalidadId: z.preprocess((v) => (v ? v : undefined), z.coerce.number().int().positive().optional()),
 });
 export type FiltrosMetricas = z.infer<typeof FiltrosMetricasSchema>;
 
@@ -32,6 +33,7 @@ export interface Metricas {
 
 function condiciones(f: FiltrosMetricas): SQL | undefined {
   const c: SQL[] = [];
+  if (f.municipalidadId) c.push(eq(reportes.municipalidadId, f.municipalidadId));
   if (f.desde) c.push(gte(reportes.creadoEn, f.desde));
   if (f.hasta) c.push(lte(reportes.creadoEn, f.hasta));
   if (f.territorio) c.push(eq(reportes.territorioId, f.territorio));

@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { usuarios } from '@/db/schema';
@@ -9,7 +9,7 @@ import { requerirUsuarioApi } from '@/server/auth/session';
 
 /** GET /api/admin/usuarios — lista de usuarios (sin hashes). */
 export const GET = conErrores(async () => {
-  await requerirUsuarioApi('admin:gestionar');
+  const admin = await requerirUsuarioApi('admin:gestionar');
   const lista = await db
     .select({
       id: usuarios.id,
@@ -23,13 +23,14 @@ export const GET = conErrores(async () => {
       creadoEn: usuarios.creadoEn,
     })
     .from(usuarios)
+    .where(eq(usuarios.municipalidadId, admin.municipalidadId))
     .orderBy(asc(usuarios.rol), asc(usuarios.nombre));
   return NextResponse.json({ usuarios: lista });
 });
 
 /** POST /api/admin/usuarios — crea un usuario con contraseña temporal (se muestra una sola vez). RF-1.3 */
 export const POST = conErrores(async (req: Request) => {
-  await requerirUsuarioApi('admin:gestionar');
+  const admin = await requerirUsuarioApi('admin:gestionar');
   const input = NuevoUsuarioSchema.parse(await leerJson(req));
-  return NextResponse.json(await crearUsuario(db, input), { status: 201 });
+  return NextResponse.json(await crearUsuario(db, input, admin.municipalidadId), { status: 201 });
 });

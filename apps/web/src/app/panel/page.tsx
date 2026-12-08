@@ -19,7 +19,7 @@ import { requerirUsuarioPagina } from '@/server/auth/session';
 import { listarAlertas, listarBandeja } from '@/server/reportes/consultas';
 import FiltrosBandeja from './FiltrosBandeja';
 
-export const metadata = { title: 'Bandeja · Peñalolén Reporta' };
+export const metadata = { title: 'Bandeja · MunIA' };
 
 /** Bandeja municipal (RF-6.1 y RF-6.4). */
 export default async function PanelBandeja({ searchParams }: PageProps<'/panel'>) {
@@ -28,21 +28,31 @@ export default async function PanelBandeja({ searchParams }: PageProps<'/panel'>
   const filtros = leerFiltros(parametros);
 
   const [bandeja, [total], [abiertos], [resueltos], [encargados], listaCategorias, listaTerritorios] = await Promise.all([
-    listarBandeja(db, filtros),
-    db.select({ n: count() }).from(reportes),
-    db.select({ n: count() }).from(reportes).where(inArray(reportes.estado, [...ESTADOS_ABIERTOS])),
-    db.select({ n: count() }).from(reportes).where(eq(reportes.estado, 'resuelto')),
+    listarBandeja(db, filtros, usuario.municipalidadId),
+    db.select({ n: count() }).from(reportes).where(eq(reportes.municipalidadId, usuario.municipalidadId)),
+    db
+      .select({ n: count() })
+      .from(reportes)
+      .where(and(eq(reportes.municipalidadId, usuario.municipalidadId), inArray(reportes.estado, [...ESTADOS_ABIERTOS]))),
+    db
+      .select({ n: count() })
+      .from(reportes)
+      .where(and(eq(reportes.municipalidadId, usuario.municipalidadId), eq(reportes.estado, 'resuelto'))),
     db
       .select({ n: count() })
       .from(usuarios)
-      .where(and(eq(usuarios.rol, 'encargado'), eq(usuarios.activo, true))),
+      .where(and(eq(usuarios.municipalidadId, usuario.municipalidadId), eq(usuarios.rol, 'encargado'), eq(usuarios.activo, true))),
     db.select({ id: categorias.id, nombre: categorias.nombre }).from(categorias).orderBy(asc(categorias.id)),
-    db.select({ id: territorios.id, nombre: territorios.nombre }).from(territorios).orderBy(asc(territorios.nombre)),
+    db
+      .select({ id: territorios.id, nombre: territorios.nombre })
+      .from(territorios)
+      .where(eq(territorios.municipalidadId, usuario.municipalidadId))
+      .orderBy(asc(territorios.nombre)),
   ]);
 
   const [config] = await db.select({ umbral: configuracion.umbralAlertaRespaldos }).from(configuracion).limit(1);
   const umbral = config?.umbral ?? 10;
-  const alertas = await listarAlertas(db, umbral);
+  const alertas = await listarAlertas(db, umbral, 10, usuario.municipalidadId);
 
   const tarjetas = [
     { label: 'Reportes totales', valor: total.n, icon: Inbox, color: 'text-navy-700 bg-navy-50' },

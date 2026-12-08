@@ -6,7 +6,7 @@ import { reportes } from '@/db/schema';
 import { ESTADOS_ABIERTOS } from '@/domain/estados';
 import { requerirUsuarioPagina } from '@/server/auth/session';
 
-export const metadata = { title: 'Encargado · Peñalolén Reporta' };
+export const metadata = { title: 'Encargado · MunIA' };
 
 export default async function EncargadoInicio() {
   const usuario = await requerirUsuarioPagina(['encargado'], '/encargado');

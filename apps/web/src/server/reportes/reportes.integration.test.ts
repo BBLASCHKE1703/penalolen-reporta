@@ -29,8 +29,9 @@ describe.skipIf(!integracionHabilitada)('reportes contra PostGIS', () => {
   let loHermida: number;
   let bache: number;
   let luminaria: number;
-  let marta: { id: string; territorioId: number };
-  let luis: { id: string; territorioId: number };
+  let municipalidadId: number;
+  let marta: { id: string; territorioId: number; municipalidadId: number; municipalidadPrefijo: string };
+  let luis: { id: string; territorioId: number; municipalidadId: number; municipalidadPrefijo: string };
 
   const input = (extra: Record<string, unknown> = {}) =>
     NuevoReporteSchema.parse({
@@ -48,7 +49,7 @@ describe.skipIf(!integracionHabilitada)('reportes contra PostGIS', () => {
     base = await crearBaseDePrueba('registro');
     db = base.db;
     uploads = base.uploads;
-    ({ laFaena, loHermida, bache, luminaria, marta, luis } = await sembrarBasico(db));
+    ({ municipalidadId, laFaena, loHermida, bache, luminaria, marta, luis } = await sembrarBasico(db));
   });
 
   afterAll(async () => {
@@ -61,7 +62,7 @@ describe.skipIf(!integracionHabilitada)('reportes contra PostGIS', () => {
     );
     const r = await crearReporte(db, marta, input({ categoriaId: bache, origen: 'gps', precision: 6, nVecinos: 6, canal: 'whatsapp' }), foto);
 
-    expect(r.folio).toMatch(/^PR-\d{4}-00001$/);
+    expect(r.folio).toMatch(/^PEN-\d{4}-00001$/);
     expect(r).toMatchObject({ estado: 'ingresado', territorioId: laFaena, fueraDeTerritorio: false, totalRespaldoVecinos: 6 });
     expect(r.analisis?.estado).toBe('pendiente');
 
@@ -102,7 +103,7 @@ describe.skipIf(!integracionHabilitada)('reportes contra PostGIS', () => {
       await sharp({ create: { width: 50, height: 50, channels: 3, background: '#111' } }).jpeg().toBuffer(),
     );
     const antes = await contarArchivos(uploads);
-    const fantasma = { id: '00000000-0000-4000-8000-000000000000', territorioId: laFaena }; // usuario inexistente → FK
+    const fantasma = { id: '00000000-0000-4000-8000-000000000000', territorioId: laFaena, municipalidadId }; // usuario inexistente → FK
     await expect(crearReporte(db, fantasma, input({ categoriaId: bache }), foto)).rejects.toThrow();
     expect(await contarArchivos(uploads)).toBe(antes);
   });

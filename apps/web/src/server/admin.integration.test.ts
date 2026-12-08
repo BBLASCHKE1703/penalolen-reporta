@@ -18,18 +18,27 @@ describe.skipIf(!integracionHabilitada)('administración contra PostGIS', () => 
     base = await crearBaseDePrueba('admin');
     db = base.db;
     s = await sembrarBasico(db);
-    const [a] = await db.insert(schema.usuarios).values({ nombre: 'Admin', email: 'admin@test', passwordHash: 'x', rol: 'admin' }).returning();
+    const [a] = await db
+      .insert(schema.usuarios)
+      .values({ municipalidadId: s.municipalidadId, nombre: 'Admin', email: 'admin@test', passwordHash: 'x', rol: 'admin' })
+      .returning();
     adminId = a.id;
   });
   afterAll(async () => base?.cerrar());
 
   it('crea un encargado con contraseña temporal que debe cambiar al entrar', async () => {
-    const r = await crearUsuario(db, NuevoUsuarioSchema.parse({ nombre: 'Pedro Soto', email: 'Pedro@Test.cl', rol: 'encargado', territorioId: s.laFaena }));
+    const r = await crearUsuario(
+      db,
+      NuevoUsuarioSchema.parse({ nombre: 'Pedro Soto', email: 'Pedro@Test.cl', rol: 'encargado', territorioId: s.laFaena }),
+      s.municipalidadId,
+    );
     expect(r.claveTemporal).toHaveLength(10);
     const [u] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, r.id));
     expect(u).toMatchObject({ email: 'pedro@test.cl', debeCambiarPassword: true, territorioId: s.laFaena, unidad: null });
     expect(await verifyPassword(r.claveTemporal, u.passwordHash)).toBe(true);
-    await expect(crearUsuario(db, NuevoUsuarioSchema.parse({ nombre: 'Otro', email: 'pedro@test.cl', rol: 'admin' }))).rejects.toMatchObject({ status: 409 });
+    await expect(
+      crearUsuario(db, NuevoUsuarioSchema.parse({ nombre: 'Otro', email: 'pedro@test.cl', rol: 'admin' }), s.municipalidadId),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it('exige territorio al encargado y unidad al funcionario', () => {
@@ -62,11 +71,11 @@ describe.skipIf(!integracionHabilitada)('administración contra PostGIS', () => 
     expect(c).toMatchObject({ radioDuplicadoM: 20, color: '#ff0000' });
     await expect(editarCategoria(db, s.bache, { nombre: 'Luminaria en falla' })).rejects.toMatchObject({ status: 409 });
 
-    const t = await guardarTerritorio(db, null, { nombre: 'San Luis', lat: -33.4925, lng: -70.5705 });
-    await guardarTerritorio(db, t.id, { nombre: 'San Luis de Macul', lat: -33.49, lng: -70.57 });
+    const t = await guardarTerritorio(db, null, { nombre: 'San Luis', lat: -33.4925, lng: -70.5705 }, s.municipalidadId);
+    await guardarTerritorio(db, t.id, { nombre: 'San Luis de Macul', lat: -33.49, lng: -70.57 }, s.municipalidadId);
     const [fila] = await db.select().from(schema.territorios).where(eq(schema.territorios.id, t.id));
     expect(fila.nombre).toBe('San Luis de Macul');
     expect(fila.centroide).toEqual({ lat: -33.49, lng: -70.57 });
-    await expect(guardarTerritorio(db, null, { nombre: 'La Faena', lat: 0, lng: 0 })).rejects.toMatchObject({ status: 409 });
+    await expect(guardarTerritorio(db, null, { nombre: 'La Faena', lat: 0, lng: 0 }, s.municipalidadId)).rejects.toMatchObject({ status: 409 });
   });
 });

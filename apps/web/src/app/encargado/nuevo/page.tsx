@@ -4,10 +4,10 @@ import { categorias, territorios } from '@/db/schema';
 import { requerirUsuarioPagina } from '@/server/auth/session';
 import FormularioReporte from './FormularioReporte';
 
-export const metadata = { title: 'Registrar problema · Peñalolén Reporta' };
+export const metadata = { title: 'Registrar problema · MunIA' };
 
-// Centro de Peñalolén, por si el territorio no tuviera centroide
-const CENTRO_COMUNA = { lat: -33.4855, lng: -70.5585 };
+// Centro por defecto (Santiago), por si la municipalidad o el territorio no tuviera centroide
+const CENTRO_DEFAULT = { lat: -33.4489, lng: -70.6693 };
 
 export default async function NuevoReportePage() {
   const usuario = await requerirUsuarioPagina(['encargado'], '/encargado/nuevo');
@@ -31,8 +31,8 @@ export default async function NuevoReportePage() {
     <FormularioReporte
       categorias={listaCategorias}
       territorio={{
-        nombre: territorio?.nombre ?? 'Peñalolén',
-        centro: territorio?.centroide ?? CENTRO_COMUNA,
+        nombre: territorio?.nombre ?? usuario.municipalidadComuna,
+        centro: territorio?.centroide ?? usuario.municipalidadCentro ?? CENTRO_DEFAULT,
         tieneCentroide: Boolean(territorio?.centroide),
       }}
     />

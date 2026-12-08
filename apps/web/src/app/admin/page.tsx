@@ -1,18 +1,30 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { AdminCategorias, AdminConfiguracion, AdminTerritorios, SelectorMotor } from '@/components/admin/AdminCatalogos';
+import AdminMunicipalidades from '@/components/admin/AdminMunicipalidades';
 import AdminUsuarios from '@/components/admin/AdminUsuarios';
 import { Card, CardContent, CardHeader } from '@/components/shared/Card';
 import { db } from '@/db';
-import { categorias, configuracion, territorios, usuarios } from '@/db/schema';
+import { categorias, configuracion, municipalidades, territorios, usuarios } from '@/db/schema';
 import { requerirUsuarioPagina } from '@/server/auth/session';
 
-export const metadata = { title: 'Administración · Peñalolén Reporta' };
+export const metadata = { title: 'Administración · MunIA' };
 
-/** Administración (RF-1.3, RF-2.2 y RF-5.4). */
+/** Administración Multi-Tenant (RF-1.3, RF-2.2 y RF-5.4). */
 export default async function AdminInicio() {
   const admin = await requerirUsuarioPagina(['admin'], '/admin');
 
-  const [listaUsuarios, listaTerritorios, listaCategorias, [config]] = await Promise.all([
+  const [listaMunicipalidades, listaUsuarios, listaTerritorios, listaCategorias, [config]] = await Promise.all([
+    db
+      .select({
+        id: municipalidades.id,
+        slug: municipalidades.slug,
+        nombre: municipalidades.nombre,
+        comuna: municipalidades.comuna,
+        prefijoFolio: municipalidades.prefijoFolio,
+        activa: municipalidades.activa,
+      })
+      .from(municipalidades)
+      .orderBy(asc(municipalidades.nombre)),
     db
       .select({
         id: usuarios.id,
@@ -25,6 +37,7 @@ export default async function AdminInicio() {
         debeCambiarPassword: usuarios.debeCambiarPassword,
       })
       .from(usuarios)
+      .where(eq(usuarios.municipalidadId, admin.municipalidadId))
       .orderBy(asc(usuarios.rol), asc(usuarios.nombre)),
     db
       .select({
@@ -34,6 +47,7 @@ export default async function AdminInicio() {
         lng: sql<number | null>`ST_X(${territorios.centroide}::geometry)`,
       })
       .from(territorios)
+      .where(eq(territorios.municipalidadId, admin.municipalidadId))
       .orderBy(asc(territorios.nombre)),
     db.select().from(categorias).orderBy(asc(categorias.id)),
     db.select().from(configuracion).where(eq(configuracion.id, 1)),
@@ -52,9 +66,15 @@ export default async function AdminInicio() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Administración</h1>
-        <p className="text-sm text-slate-500">Usuarios, territorios, categorías, umbrales y motor de visión.</p>
+        <h1 className="text-2xl font-bold text-slate-800">Administración · {admin.municipalidadNombre}</h1>
+        <p className="text-sm text-slate-500">Municipalidades, usuarios, territorios, categorías, umbrales y motor de visión.</p>
       </div>
+
+      {seccion(
+        `Municipalidades activas en MunIA (${listaMunicipalidades.length})`,
+        'Arquitectura Multi-Tenant: cada municipalidad tiene sus propios territorios, usuarios, reportes y prefijo de folio aislados.',
+        <AdminMunicipalidades municipalidades={listaMunicipalidades} actualId={admin.municipalidadId} />,
+      )}
 
       {seccion(
         `Usuarios (${listaUsuarios.length})`,

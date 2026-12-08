@@ -2,20 +2,28 @@
 import { and, eq, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '@/db';
-import { categorias, configuracion, territorios, usuarios } from '@/db/schema';
-import type { ConfiguracionSchema, EditarCategoriaSchema, EditarUsuarioSchema, NuevoUsuarioSchema, TerritorioSchema } from '@/domain/admin';
+import { categorias, configuracion, municipalidades, territorios, usuarios } from '@/db/schema';
+import type {
+  ConfiguracionSchema,
+  EditarCategoriaSchema,
+  EditarUsuarioSchema,
+  MunicipalidadSchema,
+  NuevoUsuarioSchema,
+  TerritorioSchema,
+} from '@/domain/admin';
 import { generarClaveTemporal } from '@/domain/admin';
 import { validarUmbrales } from '@/domain/severidad';
 import { errores } from '@/server/api';
 import { hashPassword } from '@/server/auth/password';
 
-export async function crearUsuario(db: Db, input: z.infer<typeof NuevoUsuarioSchema>) {
+export async function crearUsuario(db: Db, input: z.infer<typeof NuevoUsuarioSchema>, municipalidadId: number) {
   const [existe] = await db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.email, input.email)).limit(1);
   if (existe) throw errores.conflicto('EMAIL_EN_USO', 'Ya existe un usuario con ese correo.');
   const claveTemporal = generarClaveTemporal();
   const [u] = await db
     .insert(usuarios)
     .values({
+      municipalidadId,
       nombre: input.nombre,
       email: input.email,
       rol: input.rol,
@@ -79,19 +87,61 @@ export async function editarCategoria(db: Db, id: number, input: z.infer<typeof 
   return c;
 }
 
-export async function guardarTerritorio(db: Db, id: number | null, input: z.infer<typeof TerritorioSchema>) {
-  const valores = { nombre: input.nombre, centroide: { lat: input.lat, lng: input.lng } };
+export async function guardarTerritorio(
+  db: Db,
+  id: number | null,
+  input: z.infer<typeof TerritorioSchema>,
+  municipalidadId: number,
+) {
+  const valores = { municipalidadId, nombre: input.nombre, centroide: { lat: input.lat, lng: input.lng } };
   const [dup] = await db
     .select({ id: territorios.id })
     .from(territorios)
-    .where(id ? and(eq(territorios.nombre, input.nombre), ne(territorios.id, id)) : eq(territorios.nombre, input.nombre))
+    .where(
+      id
+        ? and(eq(territorios.municipalidadId, municipalidadId), eq(territorios.nombre, input.nombre), ne(territorios.id, id))
+        : and(eq(territorios.municipalidadId, municipalidadId), eq(territorios.nombre, input.nombre)),
+    )
     .limit(1);
-  if (dup) throw errores.conflicto('NOMBRE_EN_USO', 'Ya existe un territorio con ese nombre.');
+  if (dup) throw errores.conflicto('NOMBRE_EN_USO', 'Ya existe un territorio con ese nombre en esta municipalidad.');
   if (id) {
-    const [t] = await db.update(territorios).set(valores).where(eq(territorios.id, id)).returning({ id: territorios.id });
+    const [t] = await db
+      .update(territorios)
+      .set({ nombre: input.nombre, centroide: { lat: input.lat, lng: input.lng } })
+      .where(and(eq(territorios.id, id), eq(territorios.municipalidadId, municipalidadId)))
+      .returning({ id: territorios.id });
     if (!t) throw errores.noEncontrado('El territorio');
     return t;
   }
   const [t] = await db.insert(territorios).values(valores).returning({ id: territorios.id });
   return t;
+}
+
+export async function crearMunicipalidad(db: Db, input: z.infer<typeof MunicipalidadSchema>) {
+  const [dupSlug] = await db
+    .select({ id: municipalidades.id })
+    .from(municipalidades)
+    .where(eq(municipalidades.slug, input.slug))
+    .limit(1);
+  if (dupSlug) throw errores.conflicto('SLUG_EN_USO', 'Ya existe una municipalidad con ese identificador (slug).');
+
+  const [dupPref] = await db
+    .select({ id: municipalidades.id })
+    .from(municipalidades)
+    .where(eq(municipalidades.prefijoFolio, input.prefijoFolio))
+    .limit(1);
+  if (dupPref) throw errores.conflicto('PREFIJO_EN_USO', 'Ya existe una municipalidad con ese prefijo de folio.');
+
+  const [m] = await db
+    .insert(municipalidades)
+    .values({
+      nombre: input.nombre,
+      comuna: input.comuna,
+      slug: input.slug,
+      prefijoFolio: input.prefijoFolio,
+      centro: { lat: input.lat, lng: input.lng },
+      activa: true,
+    })
+    .returning();
+  return m;
 }

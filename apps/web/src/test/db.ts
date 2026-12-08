@@ -57,13 +57,23 @@ export async function crearBaseDePrueba(nombre: string): Promise<BaseDePrueba> {
   };
 }
 
-/** Datos mínimos: 2 territorios, 2 categorías, 2 encargados y 1 funcionario. */
+/** Datos mínimos: 1 municipalidad, 2 territorios, 2 categorías, 2 encargados y 1 funcionario. */
 export async function sembrarBasico(db: Db) {
+  const [muni] = await db
+    .insert(schema.municipalidades)
+    .values({
+      slug: 'penalolen',
+      nombre: 'Municipalidad de Peñalolén',
+      comuna: 'Peñalolén',
+      prefijoFolio: 'PEN',
+      centro: { lat: -33.486, lng: -70.562 },
+    })
+    .returning();
   const [laFaena, loHermida] = await db
     .insert(schema.territorios)
     .values([
-      { nombre: 'La Faena', centroide: { lat: -33.4815, lng: -70.579 } },
-      { nombre: 'Lo Hermida', centroide: { lat: -33.4745, lng: -70.5655 } },
+      { municipalidadId: muni.id, nombre: 'La Faena', centroide: { lat: -33.4815, lng: -70.579 } },
+      { municipalidadId: muni.id, nombre: 'Lo Hermida', centroide: { lat: -33.4745, lng: -70.5655 } },
     ])
     .returning();
   const [bache, luminaria] = await db
@@ -76,19 +86,20 @@ export async function sembrarBasico(db: Db) {
   const [marta, luis, carolina] = await db
     .insert(schema.usuarios)
     .values([
-      { nombre: 'Marta', email: 'marta@test', passwordHash: 'x', rol: 'encargado', territorioId: laFaena.id },
-      { nombre: 'Luis', email: 'luis@test', passwordHash: 'x', rol: 'encargado', territorioId: loHermida.id },
-      { nombre: 'Carolina', email: 'carolina@test', passwordHash: 'x', rol: 'funcionario', unidad: 'DOM' },
+      { municipalidadId: muni.id, nombre: 'Marta', email: 'marta@test', passwordHash: 'x', rol: 'encargado', territorioId: laFaena.id },
+      { municipalidadId: muni.id, nombre: 'Luis', email: 'luis@test', passwordHash: 'x', rol: 'encargado', territorioId: loHermida.id },
+      { municipalidadId: muni.id, nombre: 'Carolina', email: 'carolina@test', passwordHash: 'x', rol: 'funcionario', unidad: 'DOM' },
     ])
     .returning();
   await db.insert(schema.configuracion).values({ id: 1 });
   return {
+    municipalidadId: muni.id,
     laFaena: laFaena.id,
     loHermida: loHermida.id,
     bache: bache.id,
     luminaria: luminaria.id,
-    marta: { id: marta.id, territorioId: laFaena.id },
-    luis: { id: luis.id, territorioId: loHermida.id },
-    carolina: { id: carolina.id },
+    marta: { id: marta.id, territorioId: laFaena.id, municipalidadId: muni.id, municipalidadPrefijo: muni.prefijoFolio },
+    luis: { id: luis.id, territorioId: loHermida.id, municipalidadId: muni.id, municipalidadPrefijo: muni.prefijoFolio },
+    carolina: { id: carolina.id, municipalidadId: muni.id },
   };
 }

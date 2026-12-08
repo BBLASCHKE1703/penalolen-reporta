@@ -50,6 +50,25 @@ export const TerritorioSchema = z.object({
   lng: z.coerce.number().min(-180).max(180),
 });
 
+export const MunicipalidadSchema = z.object({
+  nombre: z.string().trim().min(3).max(120),
+  comuna: z.string().trim().min(2).max(80),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]+$/, { message: 'Slug solo con letras minúsculas, números y guiones.' })
+    .min(2)
+    .max(50),
+  prefijoFolio: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2,4}$/, { message: 'El prefijo de folio debe tener 2 a 4 letras mayúsculas (ej. PEN, PRO, NUN).' }),
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+});
+
 export const CambioClaveSchema = z
   .object({
     actual: z.string().min(1, { message: 'Ingresa tu contraseña actual.' }).max(200),

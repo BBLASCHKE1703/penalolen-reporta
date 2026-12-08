@@ -8,7 +8,7 @@ export default function Marca({ subtitulo }: { subtitulo?: string }) {
         <MapPinned size={20} />
       </div>
       <div className="leading-tight">
-        <p className="text-sm font-bold text-navy-900">Peñalolén Reporta</p>
+        <p className="text-sm font-bold text-navy-900">MunIA</p>
         {subtitulo && <p className="text-[11px] text-slate-500">{subtitulo}</p>}
       </div>
     </div>

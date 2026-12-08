@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Peñalolén Reporta',
+  title: 'MunIA · Plataforma Municipal Inteligente',
   description:
-    'Plataforma municipal de Peñalolén para registrar y gestionar problemas del espacio público reportados por encargados barriales.',
+    'Plataforma SaaS Multi-Tenant y Multi-Cloud para que cualquier municipalidad registre, priorice y gestione incidencias del espacio público con IA.',
   icons: { icon: '/favicon.svg' },
 };
 

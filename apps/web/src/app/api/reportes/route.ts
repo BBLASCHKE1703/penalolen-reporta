@@ -47,7 +47,17 @@ export const POST = conErrores(async (req: Request) => {
     }
   }
 
-  const creado = await crearReporte(db, { id: usuario.id, territorioId: usuario.territorioId }, input, foto);
+  const creado = await crearReporte(
+    db,
+    {
+      id: usuario.id,
+      territorioId: usuario.territorioId,
+      municipalidadId: usuario.municipalidadId,
+      municipalidadPrefijo: usuario.municipalidadPrefijo,
+    },
+    input,
+    foto,
+  );
 
   // RF-5.1: el reporte ya quedó guardado; la visión corre después de responder,
   // así el encargado no espera a la IA. La app consulta el resultado en el detalle.
@@ -60,8 +70,8 @@ export const POST = conErrores(async (req: Request) => {
 
 /** GET /api/reportes — bandeja municipal con filtros, orden y paginación (RF-6.1). */
 export const GET = conErrores(async (req: Request) => {
-  await requerirUsuarioApi('reporte:ver_todos');
+  const usuario = await requerirUsuarioApi('reporte:ver_todos');
   const filtros = leerFiltros(new URL(req.url).searchParams);
-  const resultado = await listarBandeja(db, filtros);
+  const resultado = await listarBandeja(db, filtros, usuario.municipalidadId);
   return NextResponse.json({ ...resultado, pagina: filtros.pagina });
 });

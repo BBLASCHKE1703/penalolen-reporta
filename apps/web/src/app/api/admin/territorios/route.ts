@@ -7,7 +7,7 @@ import { requerirUsuarioApi } from '@/server/auth/session';
 
 /** POST /api/admin/territorios — { nombre, lat, lng } (centroide). */
 export const POST = conErrores(async (req: Request) => {
-  await requerirUsuarioApi('admin:gestionar');
+  const admin = await requerirUsuarioApi('admin:gestionar');
   const input = TerritorioSchema.parse(await leerJson(req));
-  return NextResponse.json(await guardarTerritorio(db, null, input), { status: 201 });
+  return NextResponse.json(await guardarTerritorio(db, null, input, admin.municipalidadId), { status: 201 });
 });

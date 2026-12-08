@@ -6,7 +6,7 @@ import { ESTADO_LABEL } from '@/domain/estados';
 import { requerirUsuarioPagina } from '@/server/auth/session';
 import ChatCopiloto from './ChatCopiloto';
 
-export const metadata = { title: 'Copiloto · Peñalolén Reporta' };
+export const metadata = { title: 'Copiloto · MunIA' };
 
 /** Copiloto (M8). Con ?reporte=<id> abre con el contexto de ese reporte (RF-6.5 y RF-8.2). */
 export default async function Copiloto({ searchParams }: PageProps<'/copiloto'>) {

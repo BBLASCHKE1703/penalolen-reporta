@@ -105,8 +105,9 @@ async function consultarResumenes(
 }
 
 /** Condiciones SQL de los filtros de la bandeja (las comparten la tabla y el mapa). */
-function whereBandeja(f: FiltrosBandeja): SQL | undefined {
+function whereBandeja(f: FiltrosBandeja, municipalidadId?: number): SQL | undefined {
   const condiciones: SQL[] = [];
+  if (municipalidadId) condiciones.push(eq(reportes.municipalidadId, municipalidadId));
   if (f.estado === 'abiertos') condiciones.push(inArray(reportes.estado, [...ESTADOS_ABIERTOS]));
   else if (f.estado) condiciones.push(eq(reportes.estado, f.estado as EstadoReporte));
   if (f.categoria) condiciones.push(eq(reportes.categoriaId, f.categoria));
@@ -131,9 +132,13 @@ function whereBandeja(f: FiltrosBandeja): SQL | undefined {
 }
 
 /** Bandeja municipal con filtros, orden y paginación (RF-6.1). */
-export async function listarBandeja(db: Db, f: FiltrosBandeja): Promise<{ items: ReporteResumen[]; total: number; paginas: number }> {
+export async function listarBandeja(
+  db: Db,
+  f: FiltrosBandeja,
+  municipalidadId?: number,
+): Promise<{ items: ReporteResumen[]; total: number; paginas: number }> {
   const ua = ultimoAnalisis(db);
-  const where = whereBandeja(f);
+  const where = whereBandeja(f, municipalidadId);
 
   const orden: SQL[] = (() => {
     switch (f.orden) {
@@ -220,7 +225,7 @@ export interface ReporteDetalle {
   }>;
 }
 
-export async function obtenerDetalle(db: Db, id: string): Promise<ReporteDetalle | null> {
+export async function obtenerDetalle(db: Db, id: string, municipalidadId?: number): Promise<ReporteDetalle | null> {
   const [r] = await db
     .select({
       reporte: reportes,
@@ -232,7 +237,7 @@ export async function obtenerDetalle(db: Db, id: string): Promise<ReporteDetalle
     .innerJoin(categorias, eq(categorias.id, reportes.categoriaId))
     .innerJoin(territorios, eq(territorios.id, reportes.territorioId))
     .innerJoin(usuarios, eq(usuarios.id, reportes.encargadoId))
-    .where(eq(reportes.id, id))
+    .where(municipalidadId ? and(eq(reportes.id, id), eq(reportes.municipalidadId, municipalidadId)) : eq(reportes.id, id))
     .limit(1);
   if (!r) return null;
 
@@ -354,7 +359,7 @@ export interface PuntoMapa {
 }
 
 /** Puntos para el mapa del panel (RF-6.2), con los filtros de la bandeja. */
-export async function listarParaMapa(db: Db, f: FiltrosBandeja, limite = 2000): Promise<PuntoMapa[]> {
+export async function listarParaMapa(db: Db, f: FiltrosBandeja, limite = 2000, municipalidadId?: number): Promise<PuntoMapa[]> {
   const ua = ultimoAnalisis(db);
   const filas = await db
     .with(ua)
@@ -376,7 +381,7 @@ export async function listarParaMapa(db: Db, f: FiltrosBandeja, limite = 2000): 
     .innerJoin(categorias, eq(categorias.id, reportes.categoriaId))
     .innerJoin(territorios, eq(territorios.id, reportes.territorioId))
     .leftJoin(ua, eq(ua.reporteId, reportes.id))
-    .where(whereBandeja(f))
+    .where(whereBandeja(f, municipalidadId))
     .orderBy(desc(reportes.creadoEn))
     .limit(limite);
   return filas.map((r) => ({
@@ -397,10 +402,16 @@ export async function listarParaMapa(db: Db, f: FiltrosBandeja, limite = 2000): 
  * Alertas del panel (RF-7.2): reportes abiertos que superan el umbral de
  * respaldo vecinal o cuya severidad sugerida es crítica.
  */
-export async function listarAlertas(db: Db, umbralRespaldos: number, limite = 10): Promise<ReporteResumen[]> {
+export async function listarAlertas(
+  db: Db,
+  umbralRespaldos: number,
+  limite = 10,
+  municipalidadId?: number,
+): Promise<ReporteResumen[]> {
   return consultarResumenes(
     db,
     and(
+      ...(municipalidadId ? [eq(reportes.municipalidadId, municipalidadId)] : []),
       inArray(reportes.estado, [...ESTADOS_ABIERTOS]),
       sql`(${reportes.totalRespaldoVecinos} >= ${umbralRespaldos} OR EXISTS (
         SELECT 1 FROM (

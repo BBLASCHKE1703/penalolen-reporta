@@ -15,6 +15,13 @@
       "when": 1794675109200,
       "tag": "0001_esquema_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796745196768,
+      "tag": "0002_clear_tyrannus",
+      "breakpoints": true
     }
   ]
 }

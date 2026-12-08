@@ -29,6 +29,8 @@ import type { ImagenProcesada } from '@/server/imagenes';
 export interface Creador {
   id: string;
   territorioId: number | null;
+  municipalidadId: number;
+  municipalidadPrefijo?: string;
 }
 
 export interface ReporteCreado {
@@ -41,18 +43,26 @@ export interface ReporteCreado {
   analisis: { id: string; estado: 'pendiente' } | null;
 }
 
-/** Folio correlativo por año, atómico (la fila del año queda bloqueada hasta el commit). */
-async function siguienteFolio(tx: Parameters<Parameters<Db['transaction']>[0]>[0], ahora: Date): Promise<string> {
+/** Folio correlativo por municipalidad y año, atómico (bloqueado hasta el commit). */
+async function siguienteFolio(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  municipalidadId: number,
+  prefijo: string,
+  ahora: Date,
+): Promise<string> {
   const anio = anioFolio(ahora);
   const [fila] = await tx
     .insert(folioContadores)
-    .values({ anio, ultimo: 1 })
-    .onConflictDoUpdate({ target: folioContadores.anio, set: { ultimo: sql`${folioContadores.ultimo} + 1` } })
+    .values({ municipalidadId, anio, ultimo: 1 })
+    .onConflictDoUpdate({
+      target: [folioContadores.municipalidadId, folioContadores.anio],
+      set: { ultimo: sql`${folioContadores.ultimo} + 1` },
+    })
     .returning({ ultimo: folioContadores.ultimo });
-  return formatFolio(anio, fila.ultimo);
+  return formatFolio(anio, fila.ultimo, prefijo);
 }
 
-async function candidatosTerritorio(db: Db, p: LatLng): Promise<TerritorioCandidato[]> {
+async function candidatosTerritorio(db: Db, p: LatLng, municipalidadId: number): Promise<TerritorioCandidato[]> {
   const punto = sql`ST_SetSRID(ST_MakePoint(${p.lng}, ${p.lat}), 4326)::geography`;
   const filas = await db
     .select({
@@ -60,7 +70,8 @@ async function candidatosTerritorio(db: Db, p: LatLng): Promise<TerritorioCandid
       cubre: sql<boolean>`(${territorios.poligono} IS NOT NULL AND ST_Covers(${territorios.poligono}, ${punto}))`,
       distanciaM: sql<number | null>`CASE WHEN ${territorios.centroide} IS NULL THEN NULL ELSE ST_Distance(${territorios.centroide}, ${punto}) END`,
     })
-    .from(territorios);
+    .from(territorios)
+    .where(eq(territorios.municipalidadId, municipalidadId));
   return filas.map((f) => ({ id: f.id, cubre: Boolean(f.cubre), distanciaM: f.distanciaM === null ? null : Number(f.distanciaM) }));
 }
 
@@ -99,7 +110,7 @@ export async function crearReporte(
   }
 
   const { territorioId, fueraDeTerritorio } = resolverTerritorio(
-    await candidatosTerritorio(db, ubicacion),
+    await candidatosTerritorio(db, ubicacion, creador.municipalidadId),
     creador.territorioId,
     input.origen,
   );
@@ -108,11 +119,12 @@ export async function crearReporte(
 
   try {
     return await db.transaction(async (tx) => {
-      const folio = await siguienteFolio(tx, ahora);
+      const folio = await siguienteFolio(tx, creador.municipalidadId, creador.municipalidadPrefijo ?? 'MUN', ahora);
 
       const [reporte] = await tx
         .insert(reportes)
         .values({
+          municipalidadId: creador.municipalidadId,
           folio,
           categoriaId: categoria.id,
           descripcion: input.descripcion,

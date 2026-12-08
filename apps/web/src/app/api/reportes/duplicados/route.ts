@@ -10,13 +10,14 @@ import { buscarDuplicados } from '@/server/reportes/duplicados';
  * misma categoría dentro del radio (RF-4.1). Body: { categoriaId, lat, lng, precision?, origen }
  */
 export const POST = conErrores(async (req: Request) => {
-  await requerirUsuarioApi('reporte:crear');
+  const usuario = await requerirUsuarioApi('reporte:crear');
   const q = BuscarDuplicadosSchema.parse(await leerJson(req));
   const r = await buscarDuplicados(db, {
     categoriaId: q.categoriaId,
     punto: { lat: q.lat, lng: q.lng },
     origen: q.origen,
     precision: q.precision,
+    municipalidadId: usuario.municipalidadId,
   });
   return NextResponse.json(r);
 });

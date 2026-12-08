@@ -1,10 +1,6 @@
 /**
- * Carga los datos de ejemplo. Se puede ejecutar varias veces: actualiza lo que
- * ya existe en vez de duplicarlo. Uso: npm run db:seed
- *
- * La contraseña de los usuarios demo se toma de SEED_PASSWORD (por defecto Demo2026!).
- * Los usuarios que ya existen no se modifican; para restaurarlos a los valores
- * demo (incluida la contraseña): npm run db:seed -- --reset-usuarios
+ * Carga los datos de ejemplo Multi-Tenant (MunIA).
+ * Uso: npm run db:seed (o `npm run db:seed -- --reset-usuarios`)
  */
 import 'dotenv/config';
 import { eq } from 'drizzle-orm';
@@ -12,7 +8,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '../src/db/schema';
 import { hashPassword } from '../src/server/auth/password';
-import { CATEGORIAS, TERRITORIOS, USUARIOS } from './seed-data';
+import { CATEGORIAS, MUNICIPALIDADES, TERRITORIOS, USUARIOS } from './seed-data';
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -24,23 +20,48 @@ async function main() {
   const db = drizzle(pool, { schema });
 
   try {
-    // Configuración (una sola fila)
+    // Configuración global (una sola fila)
     await db
       .insert(schema.configuracion)
       .values({ id: 1, umbralMedia: 8, umbralCritica: 20, umbralAlertaRespaldos: 10, visionTimeoutMs: 10000 })
       .onConflictDoNothing();
 
-    // Territorios
+    // 1. Municipalidades (tenants)
+    for (const m of MUNICIPALIDADES) {
+      await db
+        .insert(schema.municipalidades)
+        .values({
+          slug: m.slug,
+          nombre: m.nombre,
+          comuna: m.comuna,
+          prefijoFolio: m.prefijoFolio,
+          centro: { lat: m.lat, lng: m.lng },
+          activa: true,
+        })
+        .onConflictDoUpdate({
+          target: schema.municipalidades.slug,
+          set: { nombre: m.nombre, comuna: m.comuna, prefijoFolio: m.prefijoFolio, centro: { lat: m.lat, lng: m.lng } },
+        });
+    }
+    const munis = await db.select().from(schema.municipalidades);
+    const idMuni = new Map(munis.map((m) => [m.slug, m.id]));
+
+    // 2. Territorios por municipalidad
     for (const t of TERRITORIOS) {
+      const municipalidadId = idMuni.get(t.municipalidadSlug);
+      if (!municipalidadId) throw new Error(`Municipalidad no encontrada: ${t.municipalidadSlug}`);
       await db
         .insert(schema.territorios)
-        .values({ nombre: t.nombre, centroide: { lat: t.lat, lng: t.lng } })
-        .onConflictDoUpdate({ target: schema.territorios.nombre, set: { centroide: { lat: t.lat, lng: t.lng } } });
+        .values({ municipalidadId, nombre: t.nombre, centroide: { lat: t.lat, lng: t.lng } })
+        .onConflictDoUpdate({
+          target: [schema.territorios.municipalidadId, schema.territorios.nombre],
+          set: { centroide: { lat: t.lat, lng: t.lng } },
+        });
     }
     const territorios = await db.select().from(schema.territorios);
-    const idTerritorio = new Map(territorios.map((t) => [t.nombre, t.id]));
+    const idTerritorio = new Map(territorios.map((t) => [`${t.municipalidadId}:${t.nombre}`, t.id]));
 
-    // Categorías
+    // 3. Categorías compartidas
     for (const c of CATEGORIAS) {
       await db
         .insert(schema.categorias)
@@ -57,12 +78,15 @@ async function main() {
         });
     }
 
-    // Usuarios
+    // 4. Usuarios por municipalidad
     const passwordHash = await hashPassword(password);
     for (const u of USUARIOS) {
-      const territorioId = u.territorio ? idTerritorio.get(u.territorio) : undefined;
-      if (u.territorio && !territorioId) throw new Error(`Territorio no encontrado: ${u.territorio}`);
+      const municipalidadId = idMuni.get(u.municipalidadSlug);
+      if (!municipalidadId) throw new Error(`Municipalidad no encontrada: ${u.municipalidadSlug}`);
+      const territorioId = u.territorio ? idTerritorio.get(`${municipalidadId}:${u.territorio}`) : undefined;
+      if (u.territorio && !territorioId) throw new Error(`Territorio no encontrado: ${u.territorio} (${u.municipalidadSlug})`);
       const valores = {
+        municipalidadId,
         nombre: u.nombre,
         email: u.email,
         passwordHash,
@@ -80,15 +104,12 @@ async function main() {
       } else if (resetear) {
         await db.update(schema.usuarios).set(valores).where(eq(schema.usuarios.email, u.email));
       }
-      // Si ya existe y no se pidió reset, se respeta (no se pisa su contraseña ni sus datos)
     }
 
-    console.log('\n[db:seed] Datos de ejemplo cargados.');
-    console.log(`  ${TERRITORIOS.length} territorios · ${CATEGORIAS.length} categorías · ${USUARIOS.length} usuarios\n`);
-    console.log('  Usuarios demo (contraseña: ' + (process.env.SEED_PASSWORD ? 'la de SEED_PASSWORD' : password) + ')');
+    console.log('\n[db:seed] Datos Multi-Tenant de MunIA cargados.');
+    console.log(`  ${MUNICIPALIDADES.length} municipalidades · ${TERRITORIOS.length} territorios · ${CATEGORIAS.length} categorías · ${USUARIOS.length} usuarios\n`);
     for (const u of USUARIOS) {
-      const detalle = u.unidad ?? u.territorio ?? '';
-      console.log(`   - ${u.rol.padEnd(11)} ${u.email.padEnd(36)} ${detalle}`);
+      console.log(`   - [${u.municipalidadSlug.padEnd(11)}] ${u.rol.padEnd(11)} ${u.email}`);
     }
     console.log('');
   } finally {
